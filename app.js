@@ -1,4 +1,4 @@
-/* Mapa de Campo — visualizador de GeoPDF para Android (PWA).
+/* Mapa de Campo v2 — satélite, talhões e visualizador de GeoPDF para Android (PWA).
    Código próprio, sem servidor: o PDF importado, marcadores, trilhas e
    calibração ficam no IndexedDB do aparelho e nada é enviado para fora.
    As funções de geometria/georreferenciamento são puras e também podem
@@ -332,6 +332,48 @@ async function parseGeoPdfWithPdfLib(arrayBuffer, PDFLib) {
   return null;
 }
 
+/* Limites geográficos e diagnóstico de posição fora do mapa. */
+function geoBoundsFromPoints(points) {
+  const pts = (points || []).filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lon));
+  if (!pts.length) return null;
+  return {
+    minLat: Math.min.apply(null, pts.map(p => p.lat)),
+    maxLat: Math.max.apply(null, pts.map(p => p.lat)),
+    minLon: Math.min.apply(null, pts.map(p => p.lon)),
+    maxLon: Math.max.apply(null, pts.map(p => p.lon))
+  };
+}
+function pageGeoBounds(georef, pageW, pageH) {
+  if (!georef || !pageW || !pageH) return null;
+  return geoBoundsFromPoints([
+    georef.pageToGeo(0, 0), georef.pageToGeo(pageW, 0),
+    georef.pageToGeo(pageW, pageH), georef.pageToGeo(0, pageH)
+  ]);
+}
+function bearingDegrees(from, to) {
+  const dLon = (to.lon - from.lon) * DEG;
+  const y = Math.sin(dLon) * Math.cos(to.lat * DEG);
+  const x = Math.cos(from.lat * DEG) * Math.sin(to.lat * DEG) -
+    Math.sin(from.lat * DEG) * Math.cos(to.lat * DEG) * Math.cos(dLon);
+  return (Math.atan2(y, x) / DEG + 360) % 360;
+}
+function cardinalPt(deg) {
+  const names = ['norte', 'nordeste', 'leste', 'sudeste', 'sul', 'sudoeste', 'oeste', 'noroeste'];
+  return names[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+}
+function outsideDiagnostic(pos, bounds) {
+  if (!pos || !bounds) return null;
+  const inside = pos.lat >= bounds.minLat && pos.lat <= bounds.maxLat &&
+    pos.lon >= bounds.minLon && pos.lon <= bounds.maxLon;
+  const nearest = {
+    lat: Math.min(bounds.maxLat, Math.max(bounds.minLat, pos.lat)),
+    lon: Math.min(bounds.maxLon, Math.max(bounds.minLon, pos.lon))
+  };
+  const distance = inside ? 0 : haversineMeters(pos, nearest);
+  const bearing = inside ? 0 : bearingDegrees(pos, nearest);
+  return { inside, nearest, distance, bearing, direction: cardinalPt(bearing) };
+}
+
 /* ================= Exportadores ================= */
 
 function markersToGeoJson(markers) {
@@ -392,7 +434,13 @@ if (IS_BROWSER) {
     gpsWatchId: null, gpsPos: null, follow: false,
     recording: null, recordingTimer: null,
     pendingMarker: null, gotoTarget: null,
-    deferredInstall: null
+    deferredInstall: null,
+    /* v2 (satélite/talhões/desenho/offline), guardado no mesmo estado. */
+    mapMode: 'satellite', baseLayer: 'satellite',
+    fields: [], drawings: [], generatedPdfs: [], offlineMeta: {},
+    pdfLabels: [], pdfBounds: null, labelStatus: '',
+    layers: { fields: true, labels: true, markers: true, drawings: true, tracks: true },
+    pdfOverlay: { enabled: true, opacity: 0.75 }
   };
 
   /* ---------- IndexedDB ---------- */
@@ -426,7 +474,12 @@ if (IS_BROWSER) {
     saveTimer = setTimeout(() => {
       idbPut('state', 'app', {
         markers: state.markers, tracks: state.tracks,
-        calibrations: state.calibrations, follow: state.follow
+        calibrations: state.calibrations, follow: state.follow,
+        fields: state.fields, drawings: state.drawings,
+        generatedPdfs: state.generatedPdfs, offlineMeta: state.offlineMeta,
+        pdfLabels: state.pdfLabels, labelStatus: state.labelStatus,
+        layers: state.layers, pdfOverlay: state.pdfOverlay,
+        baseLayer: state.baseLayer
       }).catch((e) => console.warn('Não foi possível salvar o estado local.', e));
     }, 250);
   }
@@ -438,6 +491,10 @@ if (IS_BROWSER) {
     els.toast.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { els.toast.hidden = true; }, ms || 3600);
+  }
+
+  function emit(name, detail) {
+    try { document.dispatchEvent(new CustomEvent(name, { detail })); } catch (e) { /* sem ouvintes */ }
   }
 
   function download(filename, content, type) {
@@ -689,9 +746,11 @@ if (IS_BROWSER) {
       state.georef = null;
       state.georefLabel = '';
     }
+    state.pdfBounds = pageGeoBounds(state.georef, state.pageW, state.pageH);
     updateGeorefStatus();
     updateScaleInfo();
     drawOverlay();
+    emit('mapa:georef', { bounds: state.pdfBounds });
   }
 
   function updateGeorefStatus() {
@@ -703,8 +762,13 @@ if (IS_BROWSER) {
       ? ' O PDF tem ' + state.pageCount + ' páginas; esta versão mostra a primeira.' : '';
     if (state.georef) {
       const epsg = state.autoInfo && state.autoInfo.epsg ? ' EPSG:' + state.autoInfo.epsg + '.' : '';
+      const b = state.pdfBounds;
+      const boundsNote = b ? ' Limites lidos: latitude ' +
+        b.minLat.toFixed(6).replace('.', ',') + ' a ' + b.maxLat.toFixed(6).replace('.', ',') +
+        '; longitude ' + b.minLon.toFixed(6).replace('.', ',') + ' a ' +
+        b.maxLon.toFixed(6).replace('.', ',') + '.' : '';
       els.georefStatus.textContent = 'Georreferenciamento ativo: ' + state.georefLabel +
-        ', transformação ' + state.georef.kind + '.' + epsg + pagesNote;
+        ', transformação ' + state.georef.kind + '.' + epsg + boundsNote + pagesNote;
     } else {
       els.georefStatus.textContent = 'Não encontrei georreferenciamento legível neste PDF. ' +
         'O mapa abre normalmente, mas o GPS só aparece depois da calibração manual (aba Mais).' + pagesNote;
@@ -765,6 +829,7 @@ if (IS_BROWSER) {
 
     els.fileName.textContent = meta.name;
     els.emptyState.style.display = 'none';
+    els.emptyState.hidden = true;
     fitPage();
     rebuildGeoref();
     updateOutsideWarning();
@@ -779,6 +844,7 @@ if (IS_BROWSER) {
         toast('O mapa abriu, mas não coube no armazenamento do aparelho para reabrir depois.');
       }
     }
+    emit('mapa:pdf-open', { file: state.file, bounds: state.pdfBounds });
     toast(state.georef
       ? 'Mapa aberto com georreferenciamento. Ligue o GPS no botão ◎.'
       : 'Mapa aberto. Sem georreferenciamento legível: calibre na aba Mais para usar o GPS.');
@@ -798,7 +864,7 @@ if (IS_BROWSER) {
     const cancelLongPress = () => clearTimeout(longPressTimer);
 
     els.mapWrap.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('button') || !state.pdfPage) return;
+      if (state.mapMode !== 'geopdf' || e.target.closest('button') || !state.pdfPage) return;
       els.mapWrap.setPointerCapture(e.pointerId);
       const pos = localPos(e);
       pointers.set(e.pointerId, pos);
@@ -870,7 +936,7 @@ if (IS_BROWSER) {
     els.mapWrap.addEventListener('pointercancel', endPointer);
 
     els.mapWrap.addEventListener('wheel', (e) => {
-      if (!state.pdfPage) return;
+      if (state.mapMode !== 'geopdf' || !state.pdfPage) return;
       e.preventDefault();
       const pos = localPos(e);
       zoomAt(pos.sx, pos.sy, e.deltaY < 0 ? 1.15 : 1 / 1.15);
@@ -911,8 +977,15 @@ if (IS_BROWSER) {
     if (state.gpsPos && state.georef && state.pdfPage) {
       const p = state.georef.geoToPage(state.gpsPos.lat, state.gpsPos.lon);
       outside = p.x < 0 || p.y < 0 || p.x > state.pageW || p.y > state.pageH;
+      const diag = outsideDiagnostic(state.gpsPos, state.pdfBounds);
+      const textEl = document.getElementById('outsideText');
+      if (outside && diag && textEl) {
+        textEl.textContent = 'Sua posição está fora da área deste mapa: cerca de ' +
+          formatDistance(diag.distance) + ' até a borda, para ' + diag.direction + '.';
+      }
     }
     els.outsideWarning.hidden = !outside;
+    emit('mapa:outside', { outside });
     return outside;
   }
 
@@ -931,7 +1004,7 @@ if (IS_BROWSER) {
       ? (c.speed * 3.6).toFixed(1).replace('.', ',') + ' km/h' : '—';
 
     const outside = updateOutsideWarning();
-    if (state.follow && state.georef && state.pdfPage && !outside) {
+    if (state.follow && state.mapMode === 'geopdf' && state.georef && state.pdfPage && !outside) {
       const p = state.georef.geoToPage(c.latitude, c.longitude);
       centerOnPage(p.x, p.y);
     }
@@ -950,6 +1023,7 @@ if (IS_BROWSER) {
       }
     }
     drawOverlay();
+    emit('mapa:gps', { pos: state.gpsPos, outside });
   }
 
   let recordingSaveCounter = 0;
@@ -1040,6 +1114,7 @@ if (IS_BROWSER) {
       const goBtn = document.createElement('button');
       goBtn.type = 'button'; goBtn.className = 'btn btn-small'; goBtn.textContent = 'Ver';
       goBtn.addEventListener('click', () => {
+        if (window.MapaCampoV2 && Number.isFinite(m.lat) && window.MapaCampoV2.showLatLon(m.lat, m.lon, m.name)) return;
         const page = (Number.isFinite(m.x) && Number.isFinite(m.y)) ? m
           : (state.georef ? state.georef.geoToPage(m.lat, m.lon) : null);
         if (page && state.pdfPage) centerOnPage(page.x, page.y, state.fitScale * 2);
@@ -1049,7 +1124,7 @@ if (IS_BROWSER) {
       delBtn.type = 'button'; delBtn.className = 'btn btn-small btn-danger'; delBtn.textContent = 'Excluir';
       delBtn.addEventListener('click', () => {
         state.markers = state.markers.filter((x) => x.id !== m.id);
-        renderMarkerList(); saveState(); drawOverlay();
+        renderMarkerList(); saveState(); drawOverlay(); emit('mapa:markers');
         toast('Marcador excluído.');
       });
       li.append(grow, goBtn, delBtn);
@@ -1085,6 +1160,7 @@ if (IS_BROWSER) {
     state.measureKind = kind;
     els.measureDistanceBtn.classList.toggle('active', kind === 'distance');
     els.measureAreaBtn.classList.toggle('active', kind === 'area');
+    if (state.mapMode !== 'geopdf') { toast('No satélite, use Linha ou Polígono/área do desenho para medir.'); return; }
     if (!state.pdfPage) { toast('Importe um mapa primeiro.'); return; }
     setMode('measure', kind === 'distance'
       ? 'Medição de distância: toque nos pontos do mapa.'
@@ -1129,7 +1205,7 @@ if (IS_BROWSER) {
       delBtn.type = 'button'; delBtn.className = 'btn btn-small btn-danger'; delBtn.textContent = 'Excluir';
       delBtn.addEventListener('click', () => {
         state.tracks = state.tracks.filter((x) => x.id !== track.id);
-        renderTrackList(); saveState(); drawOverlay();
+        renderTrackList(); saveState(); drawOverlay(); emit('mapa:tracks');
         toast('Trilha excluída.');
       });
       li.append(grow, gpxBtn, delBtn);
@@ -1140,6 +1216,7 @@ if (IS_BROWSER) {
   /* ---------- Calibração manual ---------- */
   function startCalibration(needed) {
     if (!state.pdfPage) { toast('Importe um mapa primeiro.'); return; }
+    if (window.MapaCampoV2) window.MapaCampoV2.setMapMode('geopdf');
     state.calibNeeded = needed;
     state.calibPoints = [];
     els.calibForm.textContent = '';
@@ -1229,6 +1306,7 @@ if (IS_BROWSER) {
     document.querySelectorAll('#bottomNav button').forEach((b) =>
       b.classList.toggle('active', b.dataset.tab === tab));
     document.querySelectorAll('.panel').forEach((p) => { p.hidden = p.dataset.panel !== tab; });
+    emit('mapa:tab', { tab });
   }
 
   /* ---------- Inicialização ---------- */
@@ -1257,20 +1335,27 @@ if (IS_BROWSER) {
       await openPdf(file, { name: file.name, size: file.size, lastModified: file.lastModified }, { save: true });
     });
 
-    els.zoomIn.addEventListener('click', () => { const s = wrapSize(); zoomAt(s.w / 2, s.h / 2, 1.4); });
-    els.zoomOut.addEventListener('click', () => { const s = wrapSize(); zoomAt(s.w / 2, s.h / 2, 1 / 1.4); });
-    els.fitBtn.addEventListener('click', fitPage);
+    els.zoomIn.addEventListener('click', () => { if (state.mapMode === 'satellite' && window.MapaCampoV2) window.MapaCampoV2.zoom(1); else { const s = wrapSize(); zoomAt(s.w / 2, s.h / 2, 1.4); } });
+    els.zoomOut.addEventListener('click', () => { if (state.mapMode === 'satellite' && window.MapaCampoV2) window.MapaCampoV2.zoom(-1); else { const s = wrapSize(); zoomAt(s.w / 2, s.h / 2, 1 / 1.4); } });
+    els.fitBtn.addEventListener('click', () => { if (state.mapMode === 'satellite' && window.MapaCampoV2) window.MapaCampoV2.fit(); else fitPage(); });
     els.gpsBtn.addEventListener('click', () => {
+      if (state.mapMode === 'satellite' && window.MapaCampoV2) { window.MapaCampoV2.gpsButton(); return; }
       if (state.gpsWatchId == null) startGps();
       else if (state.gpsPos && state.georef && state.pdfPage) {
         const p = state.georef.geoToPage(state.gpsPos.lat, state.gpsPos.lon);
         centerOnPage(p.x, p.y, state.fitScale * 2);
-        if (updateOutsideWarning()) toast('Sua posição está fora da área deste mapa.');
+        if (updateOutsideWarning()) {
+          const diag = outsideDiagnostic(state.gpsPos, state.pdfBounds);
+          toast(diag ? 'Sua posição está fora da área deste mapa: cerca de ' +
+            formatDistance(diag.distance) + ' até a borda, para ' + diag.direction + '.'
+            : 'Sua posição está fora da área deste mapa.', 6500);
+        }
       } else if (!state.georef && state.pdfPage) {
         toast('GPS ligado, mas este mapa precisa de georreferenciamento ou calibração para mostrar o ponto.');
       }
     });
     els.quickMarkerBtn.addEventListener('click', () => {
+      if (state.mapMode === 'satellite' && window.MapaCampoV2) { window.MapaCampoV2.quickMarker(); return; }
       if (!state.pdfPage) { toast('Importe um mapa primeiro.'); return; }
       setMode('marker', 'Toque no mapa onde quer o marcador.');
     });
@@ -1291,6 +1376,10 @@ if (IS_BROWSER) {
         toast('Informe latitude e longitude válidas, ex.: -21,5500 e -45,4300.');
         return;
       }
+      if (state.mapMode === 'satellite' && window.MapaCampoV2) {
+        window.MapaCampoV2.showLatLon(lat, lon, 'Coordenada');
+        return;
+      }
       if (!state.georef || !state.pdfPage) {
         toast('Importe um mapa georreferenciado (ou calibre) para ir a uma coordenada.');
         return;
@@ -1309,6 +1398,7 @@ if (IS_BROWSER) {
       openMarkerDialog(page, 'GPS');
     });
     els.markerByTapBtn.addEventListener('click', () => {
+      if (state.mapMode === 'satellite' && window.MapaCampoV2) { window.MapaCampoV2.quickMarker(); return; }
       if (!state.pdfPage) { toast('Importe um mapa primeiro.'); return; }
       setMode('marker', 'Toque no mapa onde quer o marcador.');
     });
@@ -1324,7 +1414,7 @@ if (IS_BROWSER) {
       }, state.pendingMarker));
       state.pendingMarker = null;
       els.markerDialog.close();
-      renderMarkerList(); saveState(); drawOverlay();
+      renderMarkerList(); saveState(); drawOverlay(); emit('mapa:markers');
       toast('Marcador salvo neste aparelho.');
     });
     els.exportGeoJsonBtn.addEventListener('click', () => {
@@ -1382,7 +1472,7 @@ if (IS_BROWSER) {
         toast('Trilha descartada: poucos pontos de GPS.');
       }
       try { await idbDelete('state', 'recording'); } catch (e) { /* sem registro */ }
-      renderTrackList(); updateTrackStatus(); saveState(); drawOverlay();
+      renderTrackList(); updateTrackStatus(); saveState(); drawOverlay(); emit('mapa:tracks');
     });
 
     els.calib2Btn.addEventListener('click', () => startCalibration(2));
@@ -1403,7 +1493,10 @@ if (IS_BROWSER) {
       state.autoPoints = null; state.georef = null; state.rendered = null;
       els.fileName.textContent = 'Nenhum mapa importado';
       els.emptyState.style.display = '';
+      els.emptyState.hidden = state.mapMode !== 'geopdf';
       els.outsideWarning.hidden = true;
+      state.pdfLabels = []; state.pdfBounds = null; state.labelStatus = '';
+      saveState(); emit('mapa:pdf-cleared');
       updateGeorefStatus(); updateScaleInfo(); drawOverlay(); updateStorageStatus();
       toast('Mapa guardado apagado. Importe de novo quando quiser.');
     });
@@ -1437,6 +1530,15 @@ if (IS_BROWSER) {
         state.markers = saved.markers || [];
         state.tracks = saved.tracks || [];
         state.calibrations = saved.calibrations || {};
+        state.fields = saved.fields || [];
+        state.drawings = saved.drawings || [];
+        state.generatedPdfs = saved.generatedPdfs || [];
+        state.offlineMeta = saved.offlineMeta || {};
+        state.pdfLabels = saved.pdfLabels || [];
+        state.labelStatus = saved.labelStatus || '';
+        if (saved.layers) state.layers = Object.assign(state.layers, saved.layers);
+        if (saved.pdfOverlay) state.pdfOverlay = Object.assign(state.pdfOverlay, saved.pdfOverlay);
+        if (saved.baseLayer) state.baseLayer = saved.baseLayer;
         state.follow = !!saved.follow;
         els.followCheck.checked = state.follow;
       }
@@ -1451,6 +1553,7 @@ if (IS_BROWSER) {
     } catch (e) { console.warn('Não foi possível restaurar o estado local.', e); }
     renderMarkerList();
     renderTrackList();
+    emit('mapa:state-loaded');
     updateMeasureResult();
     updateTrackStatus();
     updateStorageStatus();
@@ -1462,6 +1565,13 @@ if (IS_BROWSER) {
       }
     } catch (e) { console.warn('Não foi possível reabrir o mapa guardado.', e); }
   }
+
+  window.MapaCampoBridge = {
+    state, els, toast, download, saveState, switchTab, setMode,
+    idbGet, idbPut, idbDelete, startGps, stopGps, fitPage, centerOnPage,
+    drawOverlay, openPdf, rebuildGeoref, updateOutsideWarning,
+    renderMarkerList, renderTrackList, openMarkerDialog, emit
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initApp);
@@ -1476,6 +1586,7 @@ if (typeof module !== 'undefined' && module.exports) {
     formatDistance, formatArea, formatDuration, parseCoordInput,
     buildGeoref, registrationFromArrays, parseGeoPdfBytes,
     parseGeoPdfWithPdfLib, parseNumberList,
-    markersToGeoJson, markersToKml, trackToGpx, trackDistanceMeters
+    markersToGeoJson, markersToKml, trackToGpx, trackDistanceMeters,
+    geoBoundsFromPoints, pageGeoBounds, bearingDegrees, cardinalPt, outsideDiagnostic
   };
 }

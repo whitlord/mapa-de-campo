@@ -1,4 +1,5 @@
-Bibliotecas de terceiros incluídas neste pacote (não alterar):
-- pdf.min.js e pdf.worker.min.js: PDF.js 3.11.174, da Mozilla Foundation,
-  licença Apache 2.0 (aviso completo no início de cada arquivo).
-- pdf-lib.min.js: pdf-lib 1.17.1, licença MIT.
+Bibliotecas locais do Mapa de Campo v2 (hospedar junto, sem alterar):
+- leaflet.js / leaflet.css / images/ : Leaflet 1.9.4 (licença em leaflet-LICENSE.txt)
+- pdf.min.js / pdf.worker.min.js : PDF.js 3.11.174
+- pdf-lib.min.js : pdf-lib 1.17.1
+Nenhuma biblioteca é buscada em CDN em tempo de execução.

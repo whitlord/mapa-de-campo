@@ -1,151 +1,157 @@
-# Mapa de Campo — visualizador de GeoPDF para Android
+# Mapa de Campo v2 — satélite, talhões e GeoPDF para Android
 
-Aplicativo web instalável (PWA) para usar em campo um mapa em PDF
-georreferenciado (GeoPDF), no estilo de um visualizador de mapas offline:
-importa o PDF do aparelho, mostra sua posição por GPS sobre o mapa,
-marcadores, medição de distância/área e gravação de trilha.
+Aplicativo web instalável (PWA), independente, para usar em campo:
+abre direto no **mapa de satélite**, com busca de fazenda/talhão no topo,
+talhões desenhados e rotulados, GPS, desenho, medição, trilhas,
+satélite offline e o **GeoPDF sobreposto ao satélite** com transparência.
 
-**Privacidade:** não há servidor. O PDF importado, os marcadores, as
-trilhas e a calibração ficam guardados apenas no aparelho (IndexedDB do
-navegador). As bibliotecas de leitura de PDF (PDF.js 3.11.174 e
-pdf-lib 1.17.1) já vêm dentro do pacote, na pasta `vendor/` — o
-aplicativo não depende de nenhum CDN e funciona offline depois da
-instalação.
+Como hoje você só tem o PDF do mapa, o caminho principal é este:
+importe o GeoPDF uma vez; ele aparece sobre o satélite alinhado pelos
+limites geográficos lidos do arquivo, e o app tenta extrair os textos
+(nomes/códigos) escritos no PDF para você buscar e tocar e ir até o
+rótulo. Esses rótulos são só textos lidos do PDF, não polígonos.
+Quando você conseguir Shape, KML, KMZ ou GeoJSON dos talhões, importe
+na aba **Mais** ou pelo botão **Importar talhões**: aí os polígonos,
+a lista de fazendas e a busca por talhão funcionam de verdade.
+
+**Privacidade:** não há servidor do app. PDF, talhões, marcadores,
+desenhos, trilhas, calibração e PDFs gerados ficam no aparelho
+(IndexedDB). Só os blocos do mapa de satélite/ruas são buscados na
+internet quando você navega ou baixa uma área offline. As bibliotecas
+(Leaflet, PDF.js e pdf-lib) já vêm dentro do pacote, em `vendor/`;
+nenhum CDN é usado em tempo de execução.
+
+## O que a v2 faz
+
+- **Mapa:** satélite ou ruas, busca de fazenda/talhão/rótulo do PDF no
+  topo, camadas (talhões, rótulos, marcadores, desenhos, trilhas,
+  GeoPDF), GPS com ponto e precisão, norte/enquadrar e alternância
+  **Satélite | GeoPDF**.
+- **GeoPDF sobre o satélite:** a página é renderizada em resolução
+  limitada (máx. 2048 px no maior lado, para não estourar a memória do
+  celular), alinhada pelos limites geográficos, com ligar/desligar e
+  controle de transparência. Se a sobreposição falhar, o modo GeoPDF
+  continua funcionando.
+- **Rótulos do PDF:** textos extraíveis são convertidos para
+  latitude/longitude e listados em **Fazendas → Rótulos lidos do PDF**,
+  com busca no topo. Se os nomes forem imagem (sem texto extraível),
+  o app avisa e mantém GeoPDF + importação vetorial como caminho.
+- **Diagnóstico de posição:** ao importar, o app mostra os limites
+  lidos do GeoPDF (latitude/longitude mínima e máxima). Se o GPS
+  estiver fora, mostra distância e direção aproximadas até a borda e
+  o botão **Ver no satélite**.
+- **Fazendas:** lista pesquisável agrupada por fazenda, com código,
+  área total e nº de talhões; ficha com área, talhões, status do
+  satélite offline, ver no mapa, rota até a fazenda, PDF da fazenda,
+  baixar satélite e exportar GeoJSON/KML.
+- **Desenhar:** ponto, linha com distância, polígono com área,
+  retângulo, círculo e texto sobre o satélite; desenhos salvos, com
+  lista, excluir e exportar GeoJSON/KML. Marcadores, medição no
+  GeoPDF e trilha GPS continuam funcionando.
+- **Offline:** baixar satélite da área atual, de todas as fazendas ou
+  de uma fazenda, em qualidade leve (zoom 12–15), padrão (13–17) ou
+  detalhado (14–18), com estimativa de blocos/tamanho, progresso,
+  cancelar, status por fazenda e apagar download. Limite de 5.000
+  blocos por download.
+- **Mais:** camadas, importar Shape ZIP/KMZ/KML/GeoJSON, importar
+  GeoPDF, PDFs gerados (abrir/baixar/excluir), arquivo único de
+  reserva, calibração manual, armazenamento permanente e instalação.
 
 ## Arquivos
 
 | Arquivo | Para que serve |
 |---|---|
 | `index.html` | Tela do aplicativo |
-| `app.js` | Toda a lógica (GeoPDF, GPS, marcadores, medição, trilhas) |
+| `app.js` | GeoPDF, GPS, marcadores, medição, trilhas e calibração |
+| `v2.js` | Satélite, talhões, busca, desenho, offline, reserva e rótulos do PDF |
 | `style.css` | Visual, pensado primeiro para celular Android |
-| `manifest.webmanifest` | Dados de instalação do PWA (nome, ícones) |
-| `sw.js` | Service worker: guarda o app e as bibliotecas para uso offline |
-| `icons/` | Ícones do aplicativo (192, 512 e maskable) |
-| `vendor/` | Bibliotecas locais de leitura de PDF (PDF.js e pdf-lib) — hospedar junto, sem alterar |
+| `manifest.webmanifest` | Dados de instalação do PWA |
+| `sw.js` | Service worker: app offline e cache dos blocos de satélite |
+| `icons/` | Ícones do aplicativo |
+| `vendor/` | Bibliotecas locais (Leaflet, PDF.js, pdf-lib) — hospedar junto |
 
-## 1. Hospedar os arquivos
+## Atualizar a versão que já está no seu GitHub
 
-O aplicativo precisa ser aberto por **HTTPS** (ou `localhost`) para o
-Android permitir instalação, GPS e funcionamento offline. Abrir o
-`index.html` direto da memória do celular (`file://`) não instala e o
-GPS não funciona.
+No repositório `mapa-de-campo`, use **Add file → Upload files** e envie
+por cima (substituindo) estes arquivos, mantendo as pastas:
 
-Opção simples e gratuita — GitHub Pages na sua própria conta:
+- `index.html`
+- `app.js`
+- `v2.js` (novo)
+- `style.css`
+- `sw.js`
+- `manifest.webmanifest`
+- `README.md`
+- `vendor/LEIA-ME.txt`
+- `vendor/leaflet.js` (novo)
+- `vendor/leaflet.css` (novo)
+- `vendor/leaflet-LICENSE.txt` (novo)
+- `vendor/images/layers.png` (novo)
+- `vendor/images/layers-2x.png` (novo)
+- `vendor/images/marker-icon.png` (novo)
+- `vendor/images/marker-icon-2x.png` (novo)
+- `vendor/images/marker-shadow.png` (novo)
 
-1. Crie um repositório novo no seu GitHub (por exemplo, `mapa-de-campo`).
-2. Envie **o conteúdo** desta pasta (não a pasta em si) para a raiz do
-   repositório: `index.html`, `app.js`, `style.css`,
-   `manifest.webmanifest`, `sw.js` e as pastas `icons/` e `vendor/`.
-3. No repositório, vá em **Settings → Pages** e publique a partir da
-   branch principal (pasta raiz `/`).
-4. Aguarde alguns minutos e abra o endereço publicado
-   (`https://SEU-USUARIO.github.io/mapa-de-campo/`) no Chrome do Android.
+Os ícones e as bibliotecas de PDF não mudaram. Depois clique em
+**Commit changes** (Confirmar alterações), espere alguns minutos,
+abra o app no celular **com internet**, feche e abra de novo: o
+rótulo **v2** ao lado do nome confirma a atualização. Seus dados
+guardados (GeoPDF, marcadores, trilhas e calibração) são mantidos.
 
-Qualquer outra hospedagem de arquivos estáticos com HTTPS também serve
-(Netlify, Cloudflare Pages, servidor da empresa etc.). Não é preciso
-nenhum servidor de aplicação nem banco de dados.
+## Hospedar do zero (se ainda não hospedou)
 
-> Importante: hospede na **sua** conta. Este aplicativo é independente e
-> não altera nenhum outro site ou projeto.
+O app precisa ser aberto por **HTTPS** para instalar, usar GPS e
+funcionar offline. No GitHub Pages da sua conta: crie o repositório,
+envie **o conteúdo** desta pasta para a raiz, ative
+**Settings → Pages** a partir da branch principal (pasta `/`) e abra
+o endereço publicado no Chrome do Android.
 
-## 2. Instalar no Android
+## Instalar no Android
 
-1. Abra o endereço hospedado no **Chrome** do Android (com internet na
-   primeira vez, para o navegador guardar o aplicativo para uso offline).
-2. Toque no menu **⋮** do Chrome → **Instalar aplicativo** (ou
-   **Adicionar à tela inicial**). Se aparecer o botão “Instalar
-   aplicativo” dentro do próprio app, pode usar ele.
-3. Abra pelo ícone **Mapa de Campo** na tela inicial: ele abre em tela
-   cheia, como um aplicativo comum.
+1. Abra o endereço hospedado no **Chrome**, com internet.
+2. Menu **⋮** → **Instalar aplicativo** ou **Adicionar à tela inicial**.
+3. Abra pelo ícone **Mapa de Campo**: ele abre direto no satélite,
+   com a busca no topo.
 
-## 3. Levar o mapa (GeoPDF de 55,2 MB) para o celular
+## Importar seus dados
 
-O PDF **não** vai dentro do aplicativo nem para nenhum servidor: ele é
-importado do próprio aparelho. Para transferir o
-`AVENZA_GERAL_2026_01.pdf` do computador para o Android, use o que for
-mais fácil: cabo USB (pasta Download), Google Drive, cartão de memória,
-Bluetooth ou compartilhamento por Wi-Fi. Confira se o arquivo chegou
-inteiro (55,2 MB).
+- **GeoPDF:** botão **Importar GeoPDF**. Confira os limites lidos e a
+  mensagem de georreferenciamento. O mapa fica guardado e reabre
+  sozinho; a camada sobre o satélite pode ser ligada/desligada e
+  ajustada na transparência, na aba **Mapa**.
+- **Talhões:** botão **Importar talhões**. Aceita GeoJSON, KML, KMZ e
+  Shape em ZIP (`.shp` + `.dbf` + `.prj` se tiver). Propriedades como
+  fazenda, código, talhão e área são reconhecidas em português e
+  inglês; se a área não vier no arquivo, ela é calculada do polígono.
+  Shape em UTM (SIRGAS 2000/WGS84) é convertido para latitude/longitude.
+- **Reserva:** em **Mais**, exporte/importe um JSON com talhões,
+  marcadores, desenhos, trilhas e calibração. O binário do GeoPDF e
+  os blocos de satélite offline **não** vão na reserva.
 
-Depois, no aplicativo:
+## Satélite offline e termos das imagens
 
-1. Toque em **Importar GeoPDF** e escolha o arquivo no seletor do
-   Android.
-2. Aguarde a primeira abertura (arquivo grande pode levar alguns
-   segundos). O mapa fica guardado no aparelho e reabre sozinho nas
-   próximas vezes, mesmo sem internet.
-3. Se aparecer “Georreferenciamento ativo”, o GPS já cai no lugar certo.
-   Se não, use a calibração manual (aba **Mais**): toque em 2 ou 3
-   pontos conhecidos do mapa e informe a latitude/longitude de cada um.
-   Prefira pontos bem afastados entre si (cantos opostos, por exemplo);
-   com 3 pontos o resultado costuma ser melhor.
-
-Na aba **Mais** há o botão **Pedir armazenamento permanente**: use-o
-para reduzir o risco de o Android apagar o mapa guardado quando faltar
-espaço. Mesmo assim, mantenha uma cópia do PDF fora do aplicativo
-(na pasta Download, por exemplo).
-
-## 4. Permissão de GPS
-
-1. Toque no botão **◎** no mapa.
-2. Quando o Android/Chrome pedir permissão de localização, escolha
-   **Permitir** (de preferência “precisa”, se perguntar).
-3. Se negou sem querer: Chrome → menu ⋮ → Configurações →
-   Configurações do site → Localização → permita para o endereço do
-   aplicativo, e toque no ◎ de novo.
-
-O ponto azul é sua posição; o círculo em volta é a precisão estimada.
-Se você estiver fora da área do mapa, aparece o aviso “Você está fora
-da área deste mapa”. Ative **Seguir minha posição** (aba Mapa) para o
-mapa acompanhar você.
-
-## 5. Uso em campo (offline)
-
-Depois da primeira abertura com internet e da importação do PDF, tudo
-funciona sem sinal: mapa, GPS, marcadores, medição e trilhas. Antes de
-sair, faça um teste rápido em modo avião para confirmar que o mapa
-reabre e o GPS posiciona.
-
-Funções:
-
-- **Mapa:** arrastar, pinça para zoom, botões +/−, enquadrar página,
-  tocar num ponto mostra as coordenadas dele.
-- **Pontos:** marcar na posição GPS, tocando no mapa ou pressionando e
-  segurando; nome e observação; lista com “Ver” e “Excluir”; exportar
-  **GeoJSON** e **KML**.
-- **Medir:** distância e área tocando pontos no mapa, com desfazer e
-  limpar. Distância em m/km, área em m²/ha/km².
-- **Trilha:** gravar o caminho pelo GPS (distância e tempo ao vivo),
-  salvar e exportar em **GPX**. Se o app fechar no meio, a trilha em
-  andamento é recuperada na próxima abertura.
-- **Ir para coordenada:** latitude/longitude digitadas (aceita vírgula
-  decimal, ex.: `-21,5500`).
+Baixe só a área que você vai usar, de preferência no Wi-Fi. As imagens
+são da Esri (World Imagery) e as ruas do OpenStreetMap, com a
+atribuição mostrada no mapa. Respeite os termos de uso dessas fontes:
+o download em massa para redistribuir ou montar outro serviço não é
+permitido; aqui é só para uso em campo no seu aparelho. Antes de
+sair, teste em modo avião se o mapa reabre e o GPS posiciona.
 
 ## Limitações conhecidas
 
-- Mostra a **primeira página** do PDF. GeoPDFs de mapa costumam ter uma
-  página só; se o seu tiver várias, as demais não aparecem nesta versão.
-- Lê o georreferenciamento no padrão ISO 32000 (dicionário
-  `/VP`/`/Measure` com `/GPTS`, `/LPTS`, `/GCS`). Arquivos em formatos
-  proprietários antigos (ex.: GeoPDF com dicionários de fabricante sem
-  `/GPTS`) podem não ser lidos automaticamente — nesse caso, use a
-  calibração manual.
-- A transformação página ↔ latitude/longitude usa os pontos de registro
-  do arquivo (homografia com 4 pontos; afim/similaridade nos demais
-  casos). É uma aproximação muito boa para uso em campo, mas não
-  substitui um levantamento topográfico.
-- Arquivos muito grandes (como os 55,2 MB) ocupam memória ao abrir e ao
-  dar zoom fundo; em aparelhos com pouca RAM a primeira abertura pode
-  demorar e o zoom extremo pode ficar lento. O desenho é feito só da
-  área visível da tela para economizar memória.
-- O GPS depende do aparelho e do céu aberto; em mata fechada ou dentro
-  de construções a precisão cai. Com a tela desligada por muito tempo, o
-  Android pode pausar o navegador e a gravação de trilha pode ficar com
-  pontos espaçados — para trilhas longas, mantenha o app aberto e, se
-  possível, a tela ligada.
-- Os dados ficam no armazenamento do navegador daquele endereço: se
-  você desinstalar o app, limpar os dados do Chrome ou trocar o
-  endereço de hospedagem, o mapa guardado, marcadores e trilhas somem.
-  Exporte GeoJSON/KML/GPX do que for importante.
+- Sem Shape/KML/GeoJSON, não há polígonos nem busca verdadeira por
+  talhão: há o GeoPDF sobre o satélite e os rótulos de texto lidos
+  do PDF, quando o arquivo tem texto extraível.
+- A sobreposição do GeoPDF é uma imagem alinhada pelos limites
+  geográficos; em mapas muito rotacionados ela é aproximada. O modo
+  GeoPDF mostra a página original sem essa aproximação.
+- Mostra a **primeira página** do PDF e lê o georreferenciamento
+  ISO 32000 (`/VP`/`/Measure` com `/GPTS`, `/LPTS`, `/GCS`). Formatos
+  proprietários antigos podem exigir a calibração manual.
+- Arquivos grandes (55 MB) ocupam memória; a sobreposição usa imagem
+  limitada e o modo GeoPDF desenha só a área visível.
+- Os dados ficam no armazenamento do navegador daquele endereço:
+  desinstalar, limpar os dados do Chrome ou trocar a hospedagem apaga
+  mapa guardado, talhões, marcadores, desenhos e trilhas. Exporte a
+  reserva e mantenha o PDF original guardado.
 - PDF protegido por senha não abre.

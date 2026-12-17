@@ -111,3 +111,59 @@ dialog input,dialog textarea{width:100%; margin-top:5px; font-weight:400}
   :root{--sheet-h:30dvh}
   #fileName{max-width:40vw}
 }
+
+/* ===== v2: satélite, busca, talhões, desenho e offline ===== */
+:root{--sheet-h:36dvh}
+.version{font-size:11px;background:#ffffff2b;border-radius:999px;padding:2px 7px;vertical-align:2px}
+#satMap{position:absolute;inset:0;z-index:1;background:#9db89d;font-family:inherit}
+#pdfCanvas,#overlayCanvas{z-index:2}
+body.mode-satellite #pdfCanvas,body.mode-satellite #overlayCanvas{display:none}
+body.mode-geopdf #satMap{display:none}
+body.mode-geopdf #searchBar{opacity:.96}
+.leaflet-container{font-family:inherit}
+.leaflet-control-attribution{font-size:9px;background:#ffffffb8}
+#searchBar{position:absolute;top:10px;left:10px;right:74px;z-index:1100}
+#searchInput{width:100%;height:48px;border-radius:14px;border:1px solid var(--line);box-shadow:0 4px 16px #0003;font-size:16px;padding:0 42px 0 14px}
+#searchClear{position:absolute;right:4px;top:4px;width:40px;height:40px;border:0;background:none;font-size:24px;color:var(--muted);cursor:pointer}
+#searchResults{margin-top:6px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 28px #0004;overflow:hidden;max-height:46dvh;overflow-y:auto}
+#searchResults button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #edf1ed;background:#fff;padding:11px 13px;cursor:pointer;font:inherit}
+#searchResults button:last-child{border-bottom:0}
+#searchResults .r-title{font-weight:700;font-size:14.5px}
+#searchResults .r-meta{font-size:12.5px;color:var(--muted)}
+#searchResults .r-empty{padding:12px 13px;color:var(--muted);font-size:13.5px}
+#modeToggle{position:absolute;top:66px;left:10px;z-index:1100;display:flex;background:#fffffff0;border:1px solid var(--line);border-radius:999px;overflow:hidden;box-shadow:0 3px 12px #0003}
+#modeToggle button{border:0;background:none;padding:9px 15px;font:inherit;font-size:13.5px;font-weight:700;color:var(--muted);cursor:pointer}
+#modeToggle button.active{background:var(--green);color:#fff}
+#mapControls{z-index:1100;top:66px}
+.sat-empty{position:absolute;left:12px;right:12px;bottom:14px;z-index:1050;background:#fffffff2;border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:0 8px 24px #0003;text-align:center}
+.sat-empty p{margin:6px 0 10px;color:var(--muted);font-size:13.5px;line-height:1.45}
+.row.center{justify-content:center}
+.warning{z-index:1150;top:112px;display:flex;gap:8px;align-items:center;white-space:normal;max-width:calc(100% - 86px);text-align:left}
+.mode-banner{z-index:1150;top:112px}
+#toast{z-index:1300}
+#scaleInfo{z-index:1050}
+.field-label{display:block;font-size:13px;font-weight:700;margin:10px 0}
+.field-label select{display:block;width:100%;margin-top:5px;font:inherit;font-size:15px;padding:10px;border:1px solid #b9c6bb;border-radius:10px;min-height:44px;background:#fff}
+#farmSearch{flex:1}
+.farm-card{cursor:pointer}
+.farm-card:active{background:#f0f5f0}
+.color-dot{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:7px;vertical-align:-1px;border:1px solid #0003}
+#farmDetail:empty{display:none}
+.farm-detail{border:1px solid var(--line);border-radius:14px;padding:13px;margin:12px 0;background:#f7faf7}
+.farm-detail h3{margin:0 0 6px}
+progress{width:100%;height:18px;margin:10px 0}
+.range-label{display:flex;align-items:center;gap:10px;font-size:13.5px;font-weight:600;margin:10px 0}
+.range-label input{flex:1;min-height:32px}
+.check.inline{margin:0}
+.talhao-label{background:transparent;border:0;box-shadow:none;color:#fff;font-weight:800;font-size:11px;line-height:1.15;text-align:center;text-shadow:0 1px 3px #000,0 0 6px #0009;pointer-events:none}
+.talhao-label:before{display:none}
+.pdf-label{background:#14532de6;border:0;box-shadow:0 2px 8px #0005;color:#fff;font-weight:700;font-size:11px;border-radius:8px;padding:3px 7px}
+.pdf-label:before{display:none}
+.drawing-text{background:#fff;border:1px solid var(--green2);color:var(--green);font-weight:700;font-size:12px;border-radius:8px;padding:3px 7px;box-shadow:0 2px 8px #0004}
+.drawing-text:before{display:none}
+.gps-dot{border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 2px 8px #0006}
+@media (max-width:420px){
+  #searchBar{right:68px}
+  .sat-empty{bottom:10px}
+  #sheet{flex-basis:38dvh}
+}

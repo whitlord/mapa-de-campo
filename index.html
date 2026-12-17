@@ -4,36 +4,62 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#14532d">
-<meta name="description" content="Visualizador de GeoPDF para uso em campo no Android: GPS, marcadores, medição e trilhas, tudo no aparelho.">
+<meta name="description" content="Mapa de campo para Android: satélite, talhões, GeoPDF, GPS, desenho, medição, trilhas e uso offline.">
 <title>Mapa de Campo</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="vendor/leaflet.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header id="topbar">
   <div class="title-block">
-    <h1>Mapa de Campo</h1>
-    <p id="fileName">Nenhum mapa importado</p>
+    <h1>Mapa de Campo <span id="versionLabel" class="version">v2</span></h1>
+    <p id="fileName">Satélite e talhões</p>
   </div>
   <span id="gpsChip" class="chip chip-off">GPS desligado</span>
 </header>
 
 <main id="mapWrap" aria-label="Área do mapa">
+  <div id="satMap" aria-label="Mapa de satélite"></div>
   <canvas id="pdfCanvas"></canvas>
   <canvas id="overlayCanvas"></canvas>
 
-  <div id="emptyState">
+  <div id="searchBar">
+    <input id="searchInput" type="search" autocomplete="off"
+      placeholder="Buscar fazenda ou talhão" aria-label="Buscar fazenda ou talhão">
+    <button type="button" id="searchClear" aria-label="Limpar busca" hidden>×</button>
+    <div id="searchResults" hidden></div>
+  </div>
+
+  <div id="modeToggle" role="group" aria-label="Tipo de mapa">
+    <button type="button" data-mapmode="satellite" class="active">Satélite</button>
+    <button type="button" data-mapmode="geopdf">GeoPDF</button>
+  </div>
+
+  <div id="satEmpty" class="sat-empty" hidden>
+    <strong>Nenhum talhão importado ainda</strong>
+    <p>Importe o Shape (ZIP), KML, KMZ ou GeoJSON dos seus talhões, ou importe seu GeoPDF para ver o mapa sobre o satélite.</p>
+    <div class="row wrap center">
+      <button type="button" class="btn btn-primary" data-action="import-fields">Importar talhões</button>
+      <button type="button" class="btn" data-action="import">Importar GeoPDF</button>
+    </div>
+  </div>
+
+  <div id="emptyState" hidden>
     <div class="empty-card">
       <h2>Importe seu GeoPDF</h2>
-      <p>Escolha o arquivo PDF georreferenciado que está no aparelho. Ele fica guardado só neste celular e funciona offline depois da importação.</p>
+      <p>Escolha o arquivo PDF georreferenciado que está no aparelho. Ele fica guardado só neste celular, aparece sobre o satélite e funciona offline depois da importação.</p>
       <button type="button" class="btn btn-primary btn-big" data-action="import">Importar GeoPDF</button>
       <p class="hint">Arquivos grandes (como 55 MB) podem levar alguns segundos para abrir na primeira vez.</p>
     </div>
   </div>
 
-  <div id="outsideWarning" class="warning" hidden>Você está fora da área deste mapa</div>
+  <div id="outsideWarning" class="warning" hidden>
+    <span id="outsideText">Sua posição está fora da área deste mapa</span>
+    <button type="button" id="outsideSatBtn" class="btn btn-small">Ver no satélite</button>
+  </div>
   <div id="modeBanner" class="mode-banner" hidden>
     <span id="modeBannerText"></span>
     <button type="button" id="modeCancel" class="btn btn-small">Cancelar</button>
@@ -43,9 +69,11 @@
   <div id="mapControls" aria-label="Controles do mapa">
     <button type="button" id="zoomIn" class="fab" title="Aproximar" aria-label="Aproximar">+</button>
     <button type="button" id="zoomOut" class="fab" title="Afastar" aria-label="Afastar">−</button>
-    <button type="button" id="fitBtn" class="fab fab-text" title="Enquadrar página" aria-label="Enquadrar página">⛶</button>
+    <button type="button" id="northBtn" class="fab fab-text" title="Norte para cima e enquadrar" aria-label="Norte para cima e enquadrar">N</button>
+    <button type="button" id="fitBtn" class="fab fab-text" title="Enquadrar" aria-label="Enquadrar">⛶</button>
     <button type="button" id="gpsBtn" class="fab fab-text" title="Minha posição GPS" aria-label="Minha posição GPS">◎</button>
     <button type="button" id="quickMarkerBtn" class="fab fab-text" title="Marcar ponto tocando no mapa" aria-label="Marcar ponto tocando no mapa">⚑</button>
+    <button type="button" id="layersBtn" class="fab fab-text" title="Camadas" aria-label="Camadas">⧉</button>
   </div>
   <div id="scaleInfo" hidden></div>
 </main>
@@ -53,10 +81,24 @@
 <section id="sheet">
   <div class="panel" data-panel="mapa">
     <div class="row wrap">
-      <button type="button" class="btn btn-primary" data-action="import">Importar GeoPDF</button>
+      <button type="button" class="btn btn-primary" data-action="import-fields">Importar talhões</button>
+      <button type="button" class="btn" data-action="import">Importar GeoPDF</button>
       <button type="button" class="btn" id="installBtn" hidden>Instalar aplicativo</button>
     </div>
+    <p id="fieldsSummary" class="status">Nenhum talhão importado. Importe Shape (ZIP), KML, KMZ ou GeoJSON dos seus dados.</p>
+
+    <h3>Mapa base e camada do PDF</h3>
+    <div class="row wrap" role="group" aria-label="Mapa base">
+      <button type="button" class="btn seg active" id="baseSatBtn">Satélite</button>
+      <button type="button" class="btn seg" id="baseStreetsBtn">Ruas</button>
+      <label class="check inline"><input type="checkbox" id="pdfOverlayCheck" checked> GeoPDF sobre o satélite</label>
+    </div>
+    <label class="range-label">Transparência do GeoPDF
+      <input type="range" id="pdfOpacity" min="10" max="100" value="75" aria-label="Opacidade do GeoPDF">
+    </label>
     <p id="georefStatus" class="status">Georreferenciamento: aguardando mapa.</p>
+    <p id="pdfBoundsInfo" class="status" hidden></p>
+    <p id="outsideInfo" class="status" hidden></p>
 
     <h3>GPS</h3>
     <div class="grid2">
@@ -76,31 +118,65 @@
     </div>
   </div>
 
-  <div class="panel" data-panel="pontos" hidden>
+  <div class="panel" data-panel="fazendas" hidden>
+    <div class="row">
+      <input id="farmSearch" type="search" autocomplete="off" placeholder="Buscar fazenda ou talhão" aria-label="Buscar fazenda ou talhão na lista">
+      <button type="button" class="btn btn-primary" data-action="import-fields">Importar</button>
+    </div>
+    <p id="farmSummary" class="status">Nenhuma fazenda importada ainda.</p>
+    <ul id="farmList" class="list"></ul>
+    <div id="farmDetail"></div>
+
+    <h3>Rótulos lidos do PDF</h3>
+    <p id="labelStatus" class="hint">Importe um GeoPDF para tentar ler os nomes e códigos escritos no mapa. São apenas os textos encontrados no arquivo; não são polígonos de talhões.</p>
+    <ul id="labelList" class="list"></ul>
+  </div>
+
+  <div class="panel" data-panel="desenhar" hidden>
+    <h3>Desenhar no satélite</h3>
+    <div class="row wrap" role="group" aria-label="Ferramentas de desenho">
+      <button type="button" class="btn seg" data-draw="point">Ponto</button>
+      <button type="button" class="btn seg" data-draw="line">Linha</button>
+      <button type="button" class="btn seg" data-draw="polygon">Polígono/área</button>
+      <button type="button" class="btn seg" data-draw="rectangle">Retângulo</button>
+      <button type="button" class="btn seg" data-draw="circle">Círculo</button>
+      <button type="button" class="btn seg" data-draw="text">Texto</button>
+    </div>
+    <div class="row wrap">
+      <button type="button" class="btn btn-primary" id="drawFinishBtn" disabled>Concluir desenho</button>
+      <button type="button" class="btn" id="drawUndoBtn" disabled>Desfazer ponto</button>
+      <button type="button" class="btn" id="drawCancelBtn" disabled>Cancelar</button>
+    </div>
+    <p id="drawStatus" class="status">Escolha uma ferramenta e toque no mapa de satélite.</p>
+    <ul id="drawingList" class="list"></ul>
+    <div class="row wrap">
+      <button type="button" class="btn" id="exportDrawingsGeoJsonBtn">Desenhos em GeoJSON</button>
+      <button type="button" class="btn" id="exportDrawingsKmlBtn">Desenhos em KML</button>
+    </div>
+
+    <h3>Marcadores</h3>
     <div class="row wrap">
       <button type="button" class="btn btn-primary" id="markerAtGpsBtn">Marcar na posição GPS</button>
       <button type="button" class="btn" id="markerByTapBtn">Marcar tocando no mapa</button>
     </div>
-    <p class="hint">Também dá para pressionar e segurar um ponto do mapa para marcar. Os marcadores ficam salvos neste aparelho.</p>
+    <p class="hint">No GeoPDF também dá para pressionar e segurar um ponto para marcar. Os marcadores ficam salvos neste aparelho e aparecem nos dois mapas.</p>
     <ul id="markerList" class="list"></ul>
     <div class="row wrap">
-      <button type="button" class="btn" id="exportGeoJsonBtn">Exportar GeoJSON</button>
-      <button type="button" class="btn" id="exportKmlBtn">Exportar KML</button>
+      <button type="button" class="btn" id="exportGeoJsonBtn">Marcadores GeoJSON</button>
+      <button type="button" class="btn" id="exportKmlBtn">Marcadores KML</button>
     </div>
-  </div>
 
-  <div class="panel" data-panel="medir" hidden>
+    <h3>Medir no GeoPDF</h3>
     <div class="row wrap" role="group" aria-label="Tipo de medição">
       <button type="button" class="btn seg active" id="measureDistanceBtn">Distância</button>
       <button type="button" class="btn seg" id="measureAreaBtn">Área</button>
       <button type="button" class="btn" id="measureUndoBtn">Desfazer ponto</button>
       <button type="button" class="btn" id="measureClearBtn">Limpar</button>
     </div>
-    <p class="hint">Com a medição ativa, toque no mapa para adicionar pontos. Toque em “Limpar” para encerrar.</p>
+    <p class="hint">No satélite, a linha e o polígono do desenho já mostram distância e área. Esta medição é para tocar pontos na página do GeoPDF.</p>
     <p id="measureResult" class="status">Nenhum ponto de medição.</p>
-  </div>
 
-  <div class="panel" data-panel="trilha" hidden>
+    <h3>Trilha GPS</h3>
     <div class="row wrap">
       <button type="button" class="btn btn-primary" id="trackStartBtn">Iniciar gravação</button>
       <button type="button" class="btn" id="trackStopBtn" disabled>Parar e salvar</button>
@@ -109,8 +185,61 @@
     <ul id="trackList" class="list"></ul>
   </div>
 
+  <div class="panel" data-panel="offline" hidden>
+    <h3>Baixar satélite para usar sem internet</h3>
+    <label class="field-label">Área do download
+      <select id="offlineScope">
+        <option value="current">Área atual do mapa</option>
+        <option value="all">Todas as fazendas importadas</option>
+        <option value="farm">Uma fazenda</option>
+      </select>
+    </label>
+    <label class="field-label" id="offlineFarmWrap" hidden>Fazenda
+      <select id="offlineFarm"></select>
+    </label>
+    <div class="row wrap" role="group" aria-label="Qualidade do satélite offline">
+      <button type="button" class="btn seg" data-quality="leve">Leve</button>
+      <button type="button" class="btn seg active" data-quality="padrao">Padrão</button>
+      <button type="button" class="btn seg" data-quality="detalhado">Detalhado</button>
+    </div>
+    <p id="offlineEstimate" class="status">Escolha a área e a qualidade para estimar o download.</p>
+    <div class="row wrap">
+      <button type="button" class="btn" id="offlineEstimateBtn">Estimar</button>
+      <button type="button" class="btn btn-primary" id="offlineDownloadBtn">Baixar satélite</button>
+      <button type="button" class="btn btn-danger" id="offlineCancelBtn" disabled>Cancelar download</button>
+    </div>
+    <progress id="offlineProgress" max="100" value="0" hidden></progress>
+    <p id="offlineStatus" class="hint">Os blocos de imagem baixados ficam no aparelho. Baixe só a área que você vai usar e respeite os termos da fonte das imagens.</p>
+    <ul id="offlineList" class="list"></ul>
+  </div>
+
   <div class="panel" data-panel="mais" hidden>
-    <h3>Calibração manual</h3>
+    <h3>Camadas</h3>
+    <label class="check"><input type="checkbox" id="layerFields" checked> Talhões</label>
+    <label class="check"><input type="checkbox" id="layerLabels" checked> Rótulos dos talhões e do PDF</label>
+    <label class="check"><input type="checkbox" id="layerMarkers" checked> Marcadores</label>
+    <label class="check"><input type="checkbox" id="layerDrawings" checked> Desenhos</label>
+    <label class="check"><input type="checkbox" id="layerTracks" checked> Trilhas</label>
+
+    <h3>Importar</h3>
+    <div class="row wrap">
+      <button type="button" class="btn btn-primary" data-action="import-fields">Importar Shape/KML/GeoJSON</button>
+      <button type="button" class="btn" data-action="import">Importar GeoPDF</button>
+      <button type="button" class="btn btn-danger" id="clearFieldsBtn">Apagar talhões importados</button>
+    </div>
+    <p class="hint">Shape precisa vir em ZIP com .shp, .dbf e, se tiver, .prj. KML, KMZ e GeoJSON também são aceitos. Nada é enviado para servidor.</p>
+
+    <h3>PDFs gerados</h3>
+    <ul id="generatedPdfList" class="list"></ul>
+
+    <h3>Arquivo único de reserva</h3>
+    <div class="row wrap">
+      <button type="button" class="btn" id="backupExportBtn">Exportar reserva</button>
+      <button type="button" class="btn" id="backupImportBtn">Importar reserva</button>
+    </div>
+    <p class="hint">A reserva guarda talhões, marcadores, desenhos, trilhas, calibração e ajustes num JSON. O arquivo binário do GeoPDF e os blocos de satélite offline não vão nela; guarde o PDF original separado.</p>
+
+    <h3>Calibração manual do GeoPDF</h3>
     <p class="hint">Use se o PDF não tiver georreferenciamento legível. Toque em 2 ou 3 pontos conhecidos do mapa e informe a latitude/longitude de cada um. A calibração fica salva para este arquivo.</p>
     <div class="row wrap">
       <button type="button" class="btn" id="calib2Btn">Calibrar com 2 pontos</button>
@@ -123,7 +252,7 @@
     <p id="storageStatus" class="status">Verificando armazenamento…</p>
     <div class="row wrap">
       <button type="button" class="btn" id="persistBtn">Pedir armazenamento permanente</button>
-      <button type="button" class="btn btn-danger" id="clearMapBtn">Apagar mapa guardado</button>
+      <button type="button" class="btn btn-danger" id="clearMapBtn">Apagar GeoPDF guardado</button>
     </div>
 
     <h3>Instalar no Android</h3>
@@ -131,21 +260,23 @@
       <li>Abra esta página no Chrome do Android.</li>
       <li>Toque no menu ⋮ do Chrome.</li>
       <li>Toque em “Instalar aplicativo” ou “Adicionar à tela inicial”.</li>
-      <li>Abra pelo ícone “Mapa de Campo”, importe o GeoPDF uma vez com internet e depois use offline em campo.</li>
+      <li>Abra pelo ícone “Mapa de Campo”, importe seus arquivos uma vez e baixe o satélite da área antes de sair.</li>
     </ol>
-    <p class="hint">Nenhum dado sai do aparelho: o PDF, os marcadores e as trilhas ficam no armazenamento local do navegador. As bibliotecas de leitura de PDF já vêm dentro do aplicativo; nenhuma conexão é necessária depois da instalação.</p>
+    <p class="hint">Versão v2. Seus dados ficam no aparelho; apenas os blocos do mapa de satélite/ruas são buscados na internet quando você navega ou baixa uma área offline.</p>
   </div>
 </section>
 
 <nav id="bottomNav" aria-label="Seções">
   <button type="button" data-tab="mapa" class="active">Mapa</button>
-  <button type="button" data-tab="pontos">Pontos</button>
-  <button type="button" data-tab="medir">Medir</button>
-  <button type="button" data-tab="trilha">Trilha</button>
+  <button type="button" data-tab="fazendas">Fazendas</button>
+  <button type="button" data-tab="desenhar">Desenhar</button>
+  <button type="button" data-tab="offline">Offline</button>
   <button type="button" data-tab="mais">Mais</button>
 </nav>
 
 <input type="file" id="fileInput" accept="application/pdf,.pdf" hidden>
+<input type="file" id="fieldsInput" accept=".geojson,.json,.kml,.kmz,.zip,application/geo+json,application/json,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,application/zip" hidden>
+<input type="file" id="backupInput" accept=".json,application/json" hidden>
 
 <dialog id="markerDialog">
   <form method="dialog" id="markerForm">
@@ -160,8 +291,10 @@
   </form>
 </dialog>
 
+<script src="vendor/leaflet.js"></script>
 <script src="vendor/pdf.min.js"></script>
 <script src="vendor/pdf-lib.min.js"></script>
 <script src="app.js"></script>
+<script src="v2.js"></script>
 </body>
 </html>
