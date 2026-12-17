@@ -1,0 +1,4 @@
+Bibliotecas de terceiros incluídas neste pacote (não alterar):
+- pdf.min.js e pdf.worker.min.js: PDF.js 3.11.174, da Mozilla Foundation,
+  licença Apache 2.0 (aviso completo no início de cada arquivo).
+- pdf-lib.min.js: pdf-lib 1.17.1, licença MIT.

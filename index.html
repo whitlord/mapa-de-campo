@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#14532d">
+<meta name="description" content="Visualizador de GeoPDF para uso em campo no Android: GPS, marcadores, medição e trilhas, tudo no aparelho.">
+<title>Mapa de Campo</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="title-block">
+    <h1>Mapa de Campo</h1>
+    <p id="fileName">Nenhum mapa importado</p>
+  </div>
+  <span id="gpsChip" class="chip chip-off">GPS desligado</span>
+</header>
+
+<main id="mapWrap" aria-label="Área do mapa">
+  <canvas id="pdfCanvas"></canvas>
+  <canvas id="overlayCanvas"></canvas>
+
+  <div id="emptyState">
+    <div class="empty-card">
+      <h2>Importe seu GeoPDF</h2>
+      <p>Escolha o arquivo PDF georreferenciado que está no aparelho. Ele fica guardado só neste celular e funciona offline depois da importação.</p>
+      <button type="button" class="btn btn-primary btn-big" data-action="import">Importar GeoPDF</button>
+      <p class="hint">Arquivos grandes (como 55 MB) podem levar alguns segundos para abrir na primeira vez.</p>
+    </div>
+  </div>
+
+  <div id="outsideWarning" class="warning" hidden>Você está fora da área deste mapa</div>
+  <div id="modeBanner" class="mode-banner" hidden>
+    <span id="modeBannerText"></span>
+    <button type="button" id="modeCancel" class="btn btn-small">Cancelar</button>
+  </div>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+
+  <div id="mapControls" aria-label="Controles do mapa">
+    <button type="button" id="zoomIn" class="fab" title="Aproximar" aria-label="Aproximar">+</button>
+    <button type="button" id="zoomOut" class="fab" title="Afastar" aria-label="Afastar">−</button>
+    <button type="button" id="fitBtn" class="fab fab-text" title="Enquadrar página" aria-label="Enquadrar página">⛶</button>
+    <button type="button" id="gpsBtn" class="fab fab-text" title="Minha posição GPS" aria-label="Minha posição GPS">◎</button>
+    <button type="button" id="quickMarkerBtn" class="fab fab-text" title="Marcar ponto tocando no mapa" aria-label="Marcar ponto tocando no mapa">⚑</button>
+  </div>
+  <div id="scaleInfo" hidden></div>
+</main>
+
+<section id="sheet">
+  <div class="panel" data-panel="mapa">
+    <div class="row wrap">
+      <button type="button" class="btn btn-primary" data-action="import">Importar GeoPDF</button>
+      <button type="button" class="btn" id="installBtn" hidden>Instalar aplicativo</button>
+    </div>
+    <p id="georefStatus" class="status">Georreferenciamento: aguardando mapa.</p>
+
+    <h3>GPS</h3>
+    <div class="grid2">
+      <div><span class="label">Latitude</span><strong id="gpsLat">—</strong></div>
+      <div><span class="label">Longitude</span><strong id="gpsLon">—</strong></div>
+      <div><span class="label">Precisão</span><strong id="gpsAcc">—</strong></div>
+      <div><span class="label">Velocidade</span><strong id="gpsSpeed">—</strong></div>
+    </div>
+    <label class="check"><input type="checkbox" id="followCheck"> Seguir minha posição no mapa</label>
+    <p class="hint">Toque no botão ◎ do mapa para ligar/desligar o GPS. Na primeira vez o Android vai pedir permissão de localização; escolha “Permitir”.</p>
+
+    <h3>Ir para coordenada</h3>
+    <div class="row">
+      <input id="gotoLat" inputmode="decimal" placeholder="Latitude, ex.: -21,5500" aria-label="Latitude">
+      <input id="gotoLon" inputmode="decimal" placeholder="Longitude, ex.: -45,4300" aria-label="Longitude">
+      <button type="button" class="btn" id="gotoBtn">Ir</button>
+    </div>
+  </div>
+
+  <div class="panel" data-panel="pontos" hidden>
+    <div class="row wrap">
+      <button type="button" class="btn btn-primary" id="markerAtGpsBtn">Marcar na posição GPS</button>
+      <button type="button" class="btn" id="markerByTapBtn">Marcar tocando no mapa</button>
+    </div>
+    <p class="hint">Também dá para pressionar e segurar um ponto do mapa para marcar. Os marcadores ficam salvos neste aparelho.</p>
+    <ul id="markerList" class="list"></ul>
+    <div class="row wrap">
+      <button type="button" class="btn" id="exportGeoJsonBtn">Exportar GeoJSON</button>
+      <button type="button" class="btn" id="exportKmlBtn">Exportar KML</button>
+    </div>
+  </div>
+
+  <div class="panel" data-panel="medir" hidden>
+    <div class="row wrap" role="group" aria-label="Tipo de medição">
+      <button type="button" class="btn seg active" id="measureDistanceBtn">Distância</button>
+      <button type="button" class="btn seg" id="measureAreaBtn">Área</button>
+      <button type="button" class="btn" id="measureUndoBtn">Desfazer ponto</button>
+      <button type="button" class="btn" id="measureClearBtn">Limpar</button>
+    </div>
+    <p class="hint">Com a medição ativa, toque no mapa para adicionar pontos. Toque em “Limpar” para encerrar.</p>
+    <p id="measureResult" class="status">Nenhum ponto de medição.</p>
+  </div>
+
+  <div class="panel" data-panel="trilha" hidden>
+    <div class="row wrap">
+      <button type="button" class="btn btn-primary" id="trackStartBtn">Iniciar gravação</button>
+      <button type="button" class="btn" id="trackStopBtn" disabled>Parar e salvar</button>
+    </div>
+    <p id="trackStatus" class="status">Nenhuma trilha sendo gravada.</p>
+    <ul id="trackList" class="list"></ul>
+  </div>
+
+  <div class="panel" data-panel="mais" hidden>
+    <h3>Calibração manual</h3>
+    <p class="hint">Use se o PDF não tiver georreferenciamento legível. Toque em 2 ou 3 pontos conhecidos do mapa e informe a latitude/longitude de cada um. A calibração fica salva para este arquivo.</p>
+    <div class="row wrap">
+      <button type="button" class="btn" id="calib2Btn">Calibrar com 2 pontos</button>
+      <button type="button" class="btn" id="calib3Btn">Calibrar com 3 pontos</button>
+      <button type="button" class="btn" id="calibClearBtn">Apagar calibração manual</button>
+    </div>
+    <div id="calibForm"></div>
+
+    <h3>Armazenamento e offline</h3>
+    <p id="storageStatus" class="status">Verificando armazenamento…</p>
+    <div class="row wrap">
+      <button type="button" class="btn" id="persistBtn">Pedir armazenamento permanente</button>
+      <button type="button" class="btn btn-danger" id="clearMapBtn">Apagar mapa guardado</button>
+    </div>
+
+    <h3>Instalar no Android</h3>
+    <ol class="steps">
+      <li>Abra esta página no Chrome do Android.</li>
+      <li>Toque no menu ⋮ do Chrome.</li>
+      <li>Toque em “Instalar aplicativo” ou “Adicionar à tela inicial”.</li>
+      <li>Abra pelo ícone “Mapa de Campo”, importe o GeoPDF uma vez com internet e depois use offline em campo.</li>
+    </ol>
+    <p class="hint">Nenhum dado sai do aparelho: o PDF, os marcadores e as trilhas ficam no armazenamento local do navegador. As bibliotecas de leitura de PDF já vêm dentro do aplicativo; nenhuma conexão é necessária depois da instalação.</p>
+  </div>
+</section>
+
+<nav id="bottomNav" aria-label="Seções">
+  <button type="button" data-tab="mapa" class="active">Mapa</button>
+  <button type="button" data-tab="pontos">Pontos</button>
+  <button type="button" data-tab="medir">Medir</button>
+  <button type="button" data-tab="trilha">Trilha</button>
+  <button type="button" data-tab="mais">Mais</button>
+</nav>
+
+<input type="file" id="fileInput" accept="application/pdf,.pdf" hidden>
+
+<dialog id="markerDialog">
+  <form method="dialog" id="markerForm">
+    <h3>Novo marcador</h3>
+    <p id="markerCoords" class="hint"></p>
+    <label>Nome<input id="markerName" required maxlength="80" placeholder="Ex.: porteira, talhão, amostra"></label>
+    <label>Observação<textarea id="markerNote" rows="3" maxlength="500"></textarea></label>
+    <div class="row end">
+      <button type="button" class="btn" id="markerCancelBtn">Cancelar</button>
+      <button type="submit" class="btn btn-primary">Salvar marcador</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="vendor/pdf.min.js"></script>
+<script src="vendor/pdf-lib.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
